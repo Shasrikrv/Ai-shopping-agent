@@ -103,7 +103,26 @@ export default function Home() {
       <div className="bg-orb w-[500px] h-[500px] bg-indigo-600 bottom-[-100px] right-[-150px]" style={{ animationDelay: "3s" }} />
       <div className="bg-orb w-[350px] h-[350px] bg-fuchsia-600 top-[35%] left-[55%]" style={{ animationDelay: "6s" }} />
 
-      <div className="relative z-10 w-full max-w-3xl flex flex-col items-center">
+      {/* Sticky header */}
+      <header className="fixed top-0 left-0 right-0 z-50 glass border-b border-white/5 px-6 py-3 flex items-center justify-between">
+        <button
+          onClick={() => { setResult(null); setQuery(""); }}
+          className="flex items-center gap-2 text-white font-bold text-lg hover:text-violet-300 transition-colors"
+        >
+          <span>🛒</span>
+          <span className="hidden sm:inline">AI Shopping</span>
+        </button>
+        {result && (
+          <button
+            onClick={() => { setResult(null); setQuery(""); }}
+            className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white transition-colors glass px-3 py-1.5 rounded-full border border-white/10"
+          >
+            ← New Search
+          </button>
+        )}
+      </header>
+
+      <div className="relative z-10 w-full max-w-3xl flex flex-col items-center mt-10">
 
         {/* Badge */}
         <div className="mb-5 flex items-center gap-2 px-4 py-1.5 rounded-full glass text-xs font-semibold text-purple-300 tracking-wide uppercase">
@@ -181,14 +200,6 @@ export default function Home() {
         {/* Results */}
         {result && result.topPick && (
           <div className="fade-up w-full mt-10 space-y-6">
-
-            {/* Back / new search hint */}
-            <button
-              onClick={() => setResult(null)}
-              className="text-xs text-gray-500 hover:text-violet-300 transition-colors flex items-center gap-1"
-            >
-              ← Search again
-            </button>
 
             {/* Top Pick */}
             <div className="glass rounded-2xl overflow-hidden border border-violet-500/30">
