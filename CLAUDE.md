@@ -20,26 +20,42 @@ There are no tests configured.
 
 ## Environment
 
-Requires `OPENAI_API_KEY` in `.env.local`. The app will not function without it.
+Create `.env.local` with:
+```
+ANTHROPIC_API_KEY=...   # Required — used by lib/ai.ts for all AI calls
+SITE_PASSWORD=...       # Required — gates access via middleware cookie auth
+```
+
+The `openai` package is installed but **unused**. Any `OPENAI_API_KEY` in `.env.local` is a leftover and has no effect.
 
 ## Architecture
 
-This is a Next.js 16 App Router application with a single feature: an AI-powered product search agent.
+Next.js 16 App Router application with a single feature: an AI-powered product search agent, protected by password-based middleware auth.
 
 **Request flow:**
 
 ```
-app/page.tsx  →  POST /api/shop  →  lib/agent.ts  →  lib/ai.ts  →  OpenAI API
+app/page.tsx  →  POST /api/shop  →  lib/agent.ts  →  lib/ai.ts  →  Anthropic API
   (UI)             (route.ts)       (orchestration)    (AI calls)
 ```
 
-**Agent pipeline in `lib/agent.ts`** (`shoppingAgent(query)`):
-1. Fetch ~100 products from `dummyjson.com/products?limit=100`, mapped to an internal shape. The `battery` field is **simulated** (random 5–15 days) — it is not real product data.
-2. `aiFilterProducts` — AI trims to relevant products; only sends the **first 20** products to stay within token budget. Falls back to first 5 on JSON parse failure.
-3. `aiRankProducts` — AI sorts filtered products best-to-worst for the query.
-4. Currently returns the top 5 ranked products directly. The `aiExplainProduct` step (parallel `Promise.all` explanations for top pick + alternatives) is **commented out** in the active pipeline.
+**Auth flow:**
 
-All three AI functions are in `lib/ai.ts` and use `gpt-4.1-mini` via `client.responses.create()` — this is the **OpenAI Responses API**, not Chat Completions. The response shape differs: text is extracted from `response.output[].content[]`. All prompts use temperature 0.2 and instruct the model to return only raw JSON; each function has a fallback for parse failures.
+All routes pass through `middleware.ts`, which checks for an `auth` cookie matching `SITE_PASSWORD`. Unauthenticated requests redirect to `/login`. The `/login` page and `/api/auth` are exempt. `POST /api/auth` validates the password and sets a 7-day httpOnly cookie.
+
+**Agent pipeline in `lib/agent.ts`** (`shoppingAgent(query)`):
+1. **Fetch** — query keywords are matched against a hardcoded `CATEGORY_MAP` (22 entries). On match, fetches 30 products from `/products/category/{slug}`; otherwise tries per-keyword search; falls back to all 100 products.
+2. `aiFilterProducts` — AI trims to relevant products using **prompt caching** (ephemeral) on the products block; only the first 20 products are sent to stay within token budget. Falls back to first 5 on JSON parse failure.
+3. `aiRankProducts` — AI sorts filtered products best-to-worst for the query, also with prompt caching.
+4. `aiExplainProduct` — called in parallel (`Promise.all`) for the top pick and each alternative; generates a short explanation per product.
+5. Returns `{ topPick, alternatives[] }` with explanations attached.
+
+**AI calls in `lib/ai.ts`:**
+- Model: `claude-haiku-4-5-20251001` via `@anthropic-ai/sdk`
+- Prompt caching header: `"anthropic-beta": "prompt-caching-2024-07-31"` (5-min TTL)
+- All prompts use `temperature: 0` and instruct the model to return only raw JSON
+- Max tokens: 1024 (filter/rank), 150 (explain)
+- Each function has a JSON parse fallback
 
 **`lib/products.ts`** contains a hardcoded smartwatch array that is **not imported anywhere** — the agent fetches live data from dummyjson.
 
@@ -47,4 +63,4 @@ All three AI functions are in `lib/ai.ts` and use `gpt-4.1-mini` via `client.res
 
 ## Styling
 
-Tailwind CSS v4. There is **no `tailwind.config.*` file** — configuration lives in the `@theme inline` block inside `app/globals.css`. PostCSS is configured via `postcss.config.mjs` with `@tailwindcss/postcss`.
+Tailwind CSS v4. There is **no `tailwind.config.*` file** — configuration lives in the `@theme inline` block inside `app/globals.css`. Custom animations (orbs, glass, loading dots, fade-up) are also defined there. PostCSS is configured via `postcss.config.mjs` with `@tailwindcss/postcss`.
